@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,13 @@ func interactive() {
 			"Interface health analysis",
 			"Export report",
 		})
+		choice = strings.TrimSpace(choice)
+		if len(choice) > 1 {
+			choice = strings.TrimLeft(choice, "0")
+			if choice == "" {
+				choice = "0"
+			}
+		}
 		switch choice {
 		case "0", "00":
 			clear()
