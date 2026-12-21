@@ -1,0 +1,8 @@
+# compiled binary
+/OBandwidth
+
+# build output
+dist/
+build/
+*.test
+*.out

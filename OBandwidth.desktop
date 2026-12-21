@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=OBandwidth
+Comment=Bandwidth / Throughput Monitor
+Exec=OBandwidth
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=ONet;
