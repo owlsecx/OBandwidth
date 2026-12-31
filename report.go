@@ -43,6 +43,12 @@ func exportTXT(r Report) string {
 	b.WriteString(fmt.Sprintf("Findings   : %d  (C:%d H:%d M:%d L:%d I:%d)\n",
 		r.Summary.Total, r.Summary.Critical, r.Summary.High, r.Summary.Medium, r.Summary.Low, r.Summary.Info))
 	b.WriteString("----------------------------------------------------------------\n\n")
+	for _, x := range r.Rates {
+		b.WriteString(fmt.Sprintf("%-12s rx %-14s tx %-14s peak %-14s use %.1f%%\n", x.Name, humanRate(x.RxBps), humanRate(x.TxBps), humanRate(x.Peak), x.Util))
+	}
+	if len(r.Rates) > 0 {
+		b.WriteString("\n")
+	}
 	for i, f := range r.Findings {
 		b.WriteString(fmt.Sprintf("[%03d] %-8s %s\n", i+1, f.Severity, f.Title))
 		if f.Subject != "" {
@@ -234,6 +240,8 @@ func renderReport(format string, r Report) string {
 		return exportCSV(r)
 	case "sarif":
 		return exportSARIF(r)
+	case "html":
+		return exportHTML(r)
 	default:
 		return exportTXT(r)
 	}

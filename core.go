@@ -40,6 +40,7 @@ type Report struct {
 	Tagline   string    `json:"tagline"`
 	Target    string    `json:"target"`
 	Generated string    `json:"generated"`
+	Rates     []rateRow `json:"rates,omitempty"`
 	Findings  []Finding `json:"findings"`
 	Summary   Summary   `json:"summary"`
 }

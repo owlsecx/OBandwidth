@@ -143,6 +143,15 @@ func readProcNetDev() ([]IfaceCounters, error) {
 	return parseProcNetDev(string(b)), nil
 }
 
+// grown is the increase of a counter; one that went down was reset, and only
+// what it counted since then is known.
+func grown(cur, prev uint64) uint64 {
+	if cur < prev {
+		return cur
+	}
+	return cur - prev
+}
+
 // computeRate derives rates between two matched snapshots.
 func computeRate(prev, cur IfaceCounters) IfaceRate {
 	dt := cur.At.Sub(prev.At).Seconds()
@@ -151,15 +160,15 @@ func computeRate(prev, cur IfaceCounters) IfaceRate {
 	}
 	return IfaceRate{
 		Name:       cur.Name,
-		RxBps:      float64(cur.RxBytes-prev.RxBytes) * 8 / dt,
-		TxBps:      float64(cur.TxBytes-prev.TxBytes) * 8 / dt,
-		RxPps:      float64(cur.RxPackets-prev.RxPackets) / dt,
-		TxPps:      float64(cur.TxPackets-prev.TxPackets) / dt,
-		RxErrDelta: cur.RxErrs - prev.RxErrs,
-		TxErrDelta: cur.TxErrs - prev.TxErrs,
-		RxDropDel:  cur.RxDrop - prev.RxDrop,
-		TxDropDel:  cur.TxDrop - prev.TxDrop,
-		CollDelta:  cur.TxColls - prev.TxColls,
+		RxBps:      float64(grown(cur.RxBytes, prev.RxBytes)) * 8 / dt,
+		TxBps:      float64(grown(cur.TxBytes, prev.TxBytes)) * 8 / dt,
+		RxPps:      float64(grown(cur.RxPackets, prev.RxPackets)) / dt,
+		TxPps:      float64(grown(cur.TxPackets, prev.TxPackets)) / dt,
+		RxErrDelta: grown(cur.RxErrs, prev.RxErrs),
+		TxErrDelta: grown(cur.TxErrs, prev.TxErrs),
+		RxDropDel:  grown(cur.RxDrop, prev.RxDrop),
+		TxDropDel:  grown(cur.TxDrop, prev.TxDrop),
+		CollDelta:  grown(cur.TxColls, prev.TxColls),
 		Interval:   dt,
 	}
 }
@@ -361,25 +370,66 @@ type Talker struct {
 	Remote string
 	State  string
 	Bytes  uint64
+	// Counted: bytes from ss -i, not the length of the queues
+	Counted bool
 }
 
-// parseSsOutput parses lines like: "ESTAB 0 0 10.0.0.1:22 10.0.0.9:51000".
+// isEndpoint tells an address:port column from the others.
+func isEndpoint(s string) bool {
+	i := strings.LastIndex(s, ":")
+	return i > 0 && i < len(s)-1 && !strings.ContainsAny(s, "(\"=,")
+}
+
+// parseSsOutput reads the lists of ss and netstat. The transferred bytes are
+// only in the second line that ss -i prints; without it the two queues are all
+// there is.
 func parseSsOutput(lines []string) []Talker {
 	var out []Talker
 	for _, ln := range lines {
 		f := strings.Fields(ln)
-		if len(f) < 5 {
+		at := -1
+		for i := 0; i+1 < len(f); i++ {
+			if isEndpoint(f[i]) && isEndpoint(f[i+1]) {
+				at = i
+				break
+			}
+		}
+		detail := len(ln) > 0 && (ln[0] == ' ' || ln[0] == '\t') && len(out) > 0
+		if at < 2 || detail {
+			if detail {
+				var sum uint64
+				for _, w := range f {
+					for _, k := range []string{"bytes_sent:", "bytes_received:"} {
+						if strings.HasPrefix(w, k) {
+							sum += parseU64(w[len(k):])
+						}
+					}
+				}
+				if sum > 0 {
+					out[len(out)-1].Bytes, out[len(out)-1].Counted = sum, true
+				}
+			}
 			continue
 		}
-		if !strings.Contains(f[len(f)-1], ":") {
-			continue
+		t := Talker{Local: f[at], Remote: f[at+1], Bytes: parseU64(f[at-1]) + parseU64(f[at-2])}
+		if at >= 3 && !strings.ContainsAny(f[at-3], "0123456789") { // ss: STATE RECV-Q SEND-Q LOCAL PEER
+			t.State = f[at-3]
 		}
-		t := Talker{State: f[0], Local: f[len(f)-2], Remote: f[len(f)-1]}
-		t.Bytes = parseU64(f[1]) + parseU64(f[2])
+		if at+2 < len(f) && f[at+2] == strings.ToUpper(f[at+2]) && !strings.Contains(f[at+2], "/") { // netstat: … STATE
+			t.State = f[at+2]
+		}
 		out = append(out, t)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Bytes > out[j].Bytes })
 	return out
+}
+
+// amount names what the number of a talker counts.
+func (t Talker) amount() string {
+	if t.Counted {
+		return humanBytes(float64(t.Bytes)) + " transferred"
+	}
+	return humanBytes(float64(t.Bytes)) + " queued"
 }
 
 // --- Demo -------------------------------------------------------------------

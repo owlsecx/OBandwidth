@@ -36,7 +36,11 @@ func col(s string, c ...string) string {
 	}
 	return strings.Join(c, "") + s + X
 }
-func clear()           { fmt.Print("\033[H\033[2J") }
+func clear() {
+	if !noColor {
+		fmt.Print("\033[H\033[2J")
+	}
+}
 func line(w int)       { fmt.Println(col(strings.Repeat("─", w), DR)) }
 func okMsg(s string)   { fmt.Println("  " + col("[✔] ", GRN+B) + col(s, W)) }
 func errMsg(s string)  { fmt.Println("  " + col("[✘] ", R+B) + col(s, W)) }
@@ -50,24 +54,21 @@ func banner() {
 	fmt.Println("  " + col(TAGLINE, W))
 	line(64)
 }
+
+var stdin = bufio.NewReader(os.Stdin)
+
 func prompt(label string) string {
 	fmt.Print("  " + col("┌─[", DR) + col("owl", R+B) + col("]─[", DR) + col(label, W) + col("]\n  └──▸ ", DR))
-	s, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && strings.TrimSpace(s) == "" {
+	s, err := stdin.ReadString('\n')
+	if err != nil && s == "" { // input closed
 		fmt.Println()
-		okMsg("bye")
 		os.Exit(0)
 	}
 	return strings.TrimSpace(s)
 }
 func pause() {
 	fmt.Print(col("\n  [↩] Enter to continue...", DR))
-	s, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && strings.TrimSpace(s) == "" {
-		fmt.Println()
-		okMsg("bye")
-		os.Exit(0)
-	}
+	stdin.ReadString('\n')
 }
 func menu(title string, items []string) string {
 	clear()
@@ -130,7 +131,7 @@ func table(headers []string, rows [][]string) {
 
 const APPNAME = "OBandwidth"
 const TAGLINE = "Bandwidth / Throughput Monitor"
-const VERSION = "1.0"
+const VERSION = "2.0.0"
 const CATEGORY = "ONet"
 const BANNER = `
     ___  ___               _        _    _ _   _    
